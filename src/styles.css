@@ -1,0 +1,30 @@
+@import url('https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800;900&display=swap');
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Vazirmatn', ui-sans-serif, system-ui, sans-serif;
+  --color-university: #092b62;
+  --color-gold: #efc36a;
+}
+
+@layer base {
+  html {
+    background: #eef3fb;
+  }
+
+  body {
+    font-family: 'Vazirmatn', ui-sans-serif, system-ui, sans-serif;
+  }
+
+  button {
+    cursor: pointer;
+  }
+}
+
+html { scroll-behavior: smooth; }
+
+@media print {
+  body * { visibility: hidden; }
+  .ticket, .ticket * { visibility: visible; }
+  .ticket { position: fixed; top: 0; right: 0; width: 72mm; }
+}
