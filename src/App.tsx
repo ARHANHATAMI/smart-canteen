@@ -50,16 +50,6 @@ function Metric({ title, value, caption, icon: Icon }: { title: string; value: R
   </article>
 }
 
-const kitchenKey = 'canteen-kitchen'
-// ساعت شبیه‌سازی‌شده و دسته در حال پخت فقط روی دستگاه آشپزخانه می‌ماند
-function loadKitchen(): { day: string; minutes: number; cooking: Cooking | null } {
-  try {
-    const data = JSON.parse(localStorage.getItem(kitchenKey) || '')
-    if (data.day === today()) return data
-  } catch { /* داده‌ای ذخیره نشده */ }
-  return { day: today(), minutes: 0, cooking: null }
-}
-
 export default function App() {
   const [session, setSession] = useState<Session | null | undefined>(undefined)
   useEffect(() => {
@@ -86,8 +76,8 @@ function Dashboard({ userId }: { userId: string }) {
   const [weight, setWeight] = useState(5)
   const [settings, setSettings] = useState({ generations: 80, weight: 5, seed: 3 })
   const [notice, setNotice] = useState('')
-  const [completedMinutes, setCompletedMinutes] = useState(() => loadKitchen().minutes)
-  const [cooking, setCooking] = useState<Cooking | null>(() => loadKitchen().cooking)
+  const [completedMinutes, setCompletedMinutes] = useState(0)
+  const [cooking, setCooking] = useState<Cooking | null>(null)
   const [day, setDay] = useState(today)
   const [ticket, setTicket] = useState<Order | null>(null)
   const tasks = useMemo(() => orders.filter((order) => order.status < 2).flatMap((order) => menu.filter((food) => order.items[food.id] && !order.done?.includes(food.id) && !(cooking?.food === food.id && cooking.orderIds.includes(order.id))).map((food) => ({ id: order.id, food: food.id, qty: order.items[food.id], duration: food.duration, due: order.due }))), [orders, cooking])
@@ -118,21 +108,19 @@ function Dashboard({ userId }: { userId: string }) {
   async function refresh() {
     try {
       const data = await fetchData(today(), userId)
-      setOrders(data.orders); setUsage(data.usage); setRole(data.role)
+      setOrders(data.orders); setUsage(data.usage); setRole(data.role); setCompletedMinutes(data.minutes); setCooking(data.cooking)
     } catch { fail() }
   }
-  useEffect(() => {
-    try { localStorage.setItem(kitchenKey, JSON.stringify({ day, minutes: completedMinutes, cooking })) } catch { /* حافظه مرورگر در دسترس نیست */ }
-  }, [day, completedMinutes, cooking])
   useEffect(() => {
     void refresh()
     const channel = db.channel('orders')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, () => void refresh())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'order_items' }, () => void refresh())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'kitchen_state' }, () => void refresh())
       .subscribe()
     // برای دانشجو ظرفیت مصرف‌شده دیگران از Realtime نمی‌رسد؛ دوره‌ای تازه می‌شود
     const timer = setInterval(() => {
-      if (today() !== day) { setDay(today()); setCompletedMinutes(0); setCooking(null); setCart({}); setTicket(null) }
+      if (today() !== day) { setDay(today()); setCart({}); setTicket(null) }
       void refresh()
     }, 30_000)
     return () => { clearInterval(timer); void db.removeChannel(channel) }
@@ -155,6 +143,14 @@ function Dashboard({ userId }: { userId: string }) {
     setCart((current) => ({ ...current, [id]: Math.max(0, Math.min(stock(id), maxPortions, (current[id] || 0) + delta)) }))
     setNotice('')
   }
+  // زمان تخمینی سفارش‌های تازه را دستگاه کادر برای دانشجو ثبت می‌کند
+  useEffect(() => {
+    if (!staff || pending) return
+    for (const order of orders) {
+      const value = eta(order.id)
+      if (order.status < 2 && order.eta == null && value !== null) void db.from('orders').update({ eta: value }).eq('id', order.id).then()
+    }
+  }, [orders, plan, pending, staff])
   async function checkout() {
     if (!count || problem || busy) return
     const items = Object.fromEntries(Object.entries(cart).filter(([, qty]) => qty > 0))
@@ -162,7 +158,7 @@ function Dashboard({ userId }: { userId: string }) {
     const { data, error } = await db.rpc('place_order', { p_due: slot, p_items: items })
     setBusy(false)
     if (error) {
-      setNotice(error.message.includes('slot_full') ? 'ظرفیت این بازه پر شد. بازه دیگری انتخاب کن.' : error.message.includes('out_of_stock') ? 'موجودی غذا کافی نیست.' : 'سفارش ثبت نشد. دوباره تلاش کن.')
+      setNotice(error.message.includes('slot_passed') ? 'این بازه گذشته است. بازه دیگری انتخاب کن.' : error.message.includes('slot_full') ? 'ظرفیت این بازه پر شد. بازه دیگری انتخاب کن.' : error.message.includes('out_of_stock') ? 'موجودی غذا کافی نیست.' : 'سفارش ثبت نشد. دوباره تلاش کن.')
     } else {
       setTicket({ id: data as number, items, due: slot, status: 0, mine: true })
       setCart({})
@@ -181,18 +177,13 @@ function Dashboard({ userId }: { userId: string }) {
   async function startBatch() {
     const batch = plan.best.timeline[0]
     if (!batch || cooking || pending || busy) return
-    if (!await write(db.from('orders').update({ status: 1 }).in('id', batch.orderIds))) return
-    setCooking({ food: batch.food, qty: batch.qty, orderIds: batch.orderIds, minutes: batch.end - batch.start })
+    const etas = Object.fromEntries(orders.filter((order) => order.status < 2 && eta(order.id) !== null).map((order) => [order.id, eta(order.id)]))
+    await write(db.rpc('start_batch', { p_food: batch.food, p_ids: batch.orderIds, p_minutes: batch.end - batch.start, p_etas: etas }))
     await refresh()
   }
   async function finishBatch() {
     if (!cooking || busy) return
-    if (!await write(db.from('order_items').update({ done: true }).eq('food_id', cooking.food).in('order_id', cooking.orderIds))) return
-    const ready = orders.filter((order) => cooking.orderIds.includes(order.id) && menu.every((food) => !order.items[food.id] || food.id === cooking.food || order.done?.includes(food.id))).map((order) => order.id)
-    if (ready.length && !await write(db.from('orders').update({ status: 2 }).in('id', ready))) return
-    setCompletedMinutes((minutes) => minutes + cooking.minutes)
-    setCooking(null)
-    setNotice('دسته آماده شد.')
+    if (await write(db.rpc('finish_batch'))) setNotice('دسته آماده شد.')
     await refresh()
   }
   async function deliver(order: Order) {
@@ -262,7 +253,7 @@ function Dashboard({ userId }: { userId: string }) {
               <p className="mt-3 flex items-center gap-2 text-sm text-[#50655d]"><MapPin size={16} /> تحویل حضوری از سلف دانشگاه</p>
             </section>
           </div>
-          {myOrders.length > 0 && <section className={`${card} p-5`}><h2 className="mb-3 text-xl font-black">سفارش‌های من</h2>{myOrders.map((order) => <div key={order.id} className="border-t border-[#e5ebe7] py-4 text-sm"><div className="flex flex-wrap items-center gap-3"><strong>#{num(order.id)}</strong><span>{itemsLabel(order.items)}</span><Badge status={order.status} />{staff && order.status === 0 && eta(order.id) !== null && <span className="text-[#087363]">آماده حدود {time(eta(order.id)!)}</span>}<button className={`${secondary} mr-auto`} onClick={() => setTicket(order)}>مشاهده فیش</button></div><ol className="mt-3 grid grid-cols-4 gap-1.5">{names.map((label, i) => <li key={label} className={`border-t-4 pt-2 text-xs ${i <= order.status ? 'border-[#087363] font-extrabold' : 'border-[#e2e8e6] text-[#50655d]'}`}>{label}</li>)}</ol></div>)}</section>}
+          {myOrders.length > 0 && <section className={`${card} p-5`}><h2 className="mb-3 text-xl font-black">سفارش‌های من</h2>{myOrders.map((order) => <div key={order.id} className="border-t border-[#e5ebe7] py-4 text-sm"><div className="flex flex-wrap items-center gap-3"><strong>#{num(order.id)}</strong><span>{itemsLabel(order.items)}</span><Badge status={order.status} />{order.status < 2 && order.eta != null && <span className="text-[#087363]">آماده حدود {time(order.eta)}</span>}<button className={`${secondary} mr-auto`} onClick={() => setTicket(order)}>مشاهده فیش</button></div><ol className="mt-3 grid grid-cols-4 gap-1.5">{names.map((label, i) => <li key={label} className={`border-t-4 pt-2 text-xs ${i <= order.status ? 'border-[#087363] font-extrabold' : 'border-[#e2e8e6] text-[#50655d]'}`}>{label}</li>)}</ol></div>)}</section>}
         </>}
 
         {view === 'kitchen' && <>

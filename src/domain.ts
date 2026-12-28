@@ -8,7 +8,7 @@ export const capacity = 24
 export const maxPortions = 10 // برابر ظرفیت یک دیگ در زمان‌بند
 export const names = ['در صف پخت', 'در حال آماده‌سازی', 'آماده تحویل', 'تحویل‌شده'] as const
 export const tones = ['bg-slate-100 text-slate-700', 'bg-amber-100 text-amber-900', 'bg-teal-50 text-teal-800', 'bg-slate-100 text-slate-700']
-export type Order = { id: number; items: Record<number, number>; due: number; status: number; mine?: boolean; done?: number[] }
+export type Order = { id: number; items: Record<number, number>; due: number; status: number; mine?: boolean; eta?: number | null; done?: number[] }
 export type Cooking = { food: number; qty: number; orderIds: number[]; minutes: number }
 export const initialOrders: Order[] = [
   { id: 1041, items: { 1: 3 }, due: 60, status: 0 },

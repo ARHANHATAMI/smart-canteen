@@ -95,3 +95,56 @@ revoke execute on function public.handle_new_user from authenticated;
 grant execute on function public.today_usage to authenticated;
 
 alter publication supabase_realtime add table public.orders, public.order_items;
+
+alter table public.orders add column eta int;
+grant update (eta) on public.orders to authenticated;
+
+create table public.kitchen_state (
+  day date primary key, minutes int not null default 0, cooking jsonb
+);
+alter table public.kitchen_state enable row level security;
+revoke all on public.kitchen_state from anon, authenticated;
+grant select on public.kitchen_state to authenticated;
+create policy read_kitchen on public.kitchen_state for select to authenticated using (true);
+
+create function public.start_batch(p_food int, p_ids bigint[], p_minutes int, p_etas jsonb) returns void language plpgsql security definer set search_path = '' as $$
+declare v_day date := (now() at time zone 'Asia/Tehran')::date; v_cooking jsonb; v_count int; v_qty int;
+begin
+  if not public.is_staff() then raise exception 'not_staff'; end if;
+  insert into public.kitchen_state (day) values (v_day) on conflict do nothing;
+  select cooking into v_cooking from public.kitchen_state where day = v_day for update;
+  if v_cooking is not null then raise exception 'busy'; end if;
+  select count(*), sum(i.qty) into v_count, v_qty from public.order_items i join public.orders o on o.id = i.order_id
+    where o.day = v_day and o.status < 2 and i.food_id = p_food and not i.done and o.id = any(p_ids);
+  if v_count = 0 or v_count <> cardinality(p_ids) or p_minutes <= 0 then raise exception 'stale'; end if;
+  update public.orders set status = 1 where id = any(p_ids);
+  update public.orders o set eta = e.value::int from jsonb_each_text(p_etas) e where o.id = e.key::bigint and o.day = v_day;
+  update public.kitchen_state set cooking = jsonb_build_object('food', p_food, 'qty', v_qty, 'orderIds', to_jsonb(p_ids), 'minutes', p_minutes) where day = v_day;
+end $$;
+
+create function public.finish_batch() returns void language plpgsql security definer set search_path = '' as $$
+declare v_day date := (now() at time zone 'Asia/Tehran')::date; c jsonb; v_ids bigint[];
+begin
+  if not public.is_staff() then raise exception 'not_staff'; end if;
+  select cooking into c from public.kitchen_state where day = v_day for update;
+  if c is null then raise exception 'idle'; end if;
+  select array_agg(x::bigint) into v_ids from jsonb_array_elements_text(c->'orderIds') x;
+  update public.order_items set done = true where food_id = (c->>'food')::int and order_id = any(v_ids);
+  update public.orders o set status = 2 where o.id = any(v_ids) and o.status < 2
+    and not exists (select 1 from public.order_items i where i.order_id = o.id and not i.done);
+  update public.kitchen_state set minutes = minutes + (c->>'minutes')::int, cooking = null where day = v_day;
+end $$;
+
+-- بازه‌ای که از ساعت آشپزخانه گذشته قابل سفارش نیست
+create function public.check_slot() returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  if new.due <= coalesce((select minutes + coalesce((cooking->>'minutes')::int, 0) from public.kitchen_state where day = new.day), 0)
+    then raise exception 'slot_passed'; end if;
+  return new;
+end $$;
+create trigger check_slot before insert on public.orders for each row execute function public.check_slot();
+
+revoke execute on function public.start_batch, public.finish_batch from public, anon;
+revoke execute on function public.check_slot from public, anon, authenticated;
+grant execute on function public.start_batch, public.finish_batch to authenticated;
+alter publication supabase_realtime add table public.kitchen_state;
