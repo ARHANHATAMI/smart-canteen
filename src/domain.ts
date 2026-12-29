@@ -1,5 +1,5 @@
 export const menu = [
-  { id: 1, name: 'چلو کباب کوبیده', description: 'برنج زعفرانی، دو سیخ کوبیده و گوجه کبابی', price: 98000, category: 'کبابی', stock: 60, duration: 13, image: 'images/koobideh.png' },
+  { id: 1, name: 'چلو کباب کوبیده', description: 'برنج زعفرانی، دو سیخ کوبیده و گوجه کبابی', price: 98000, category: 'کبابی', stock: 60, duration: 13, image: 'images/koobideh.jpg' },
   { id: 2, name: 'جوجه کباب زعفرانی', description: 'جوجه گریل‌شده، برنج ایرانی و گوجه', price: 89000, category: 'کبابی', stock: 50, duration: 11, image: 'images/joojeh.webp' },
   { id: 3, name: 'خورشت قیمه', description: 'خورشت لپه با خلال سیب‌زمینی و برنج', price: 79000, category: 'خورشتی', stock: 50, duration: 6, image: 'images/gheimeh.webp' },
 ] as const
