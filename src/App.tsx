@@ -231,15 +231,14 @@ function Dashboard({ userId }: { userId: string }) {
         {view === 'student' && <>
           <Heading tag="پنل دانشجو" title="سلام، امروز چی می‌خوری؟" description="از منوی امروز انتخاب کن و ناهارت را در زمان دلخواه تحویل بگیر." action={<a href="#basket" className={secondary}><ShoppingBag size={17} /> سبد سفارش <span className="rounded-full bg-[#e6f4ec] px-2 text-xs">{n(count)}</span></a>} />
           <section className="girih relative overflow-hidden rounded-[28px] bg-[#0d3b32] text-white">
-            <div className="grid items-center gap-6 p-6 sm:p-10 md:grid-cols-[1fr_auto]">
+            <div className="grid items-center gap-6 p-6 sm:px-10 sm:py-7 md:grid-cols-[1fr_auto]">
               <div>
-                <h2 className="text-[clamp(2rem,4.5vw,3.4rem)] font-black leading-[1.35]">ناهارِ گرم،<br />بدون صف</h2>
+                <h2 className="text-[clamp(1.8rem,3.6vw,2.7rem)] font-black leading-[1.4]">ناهارِ گرم، بدون صف</h2>
                 <p className="mt-3 max-w-sm leading-8 text-[#d5e7df]">غذا و ساعت تحویل رو انتخاب کن؛ آشپزخانه پخت رو برای رسیدن به موقع تو می‌چینه.</p>
                 <a href="#today-menu" className="mt-6 inline-flex min-h-12 items-center gap-2 rounded-full bg-[#ffc43d] px-6 font-black text-[#1f2a12] hover:bg-[#ffd36b]">دیدن منوی امروز <ArrowDown size={18} /></a>
               </div>
-              <div className="relative mx-auto h-48 w-72 sm:h-64 sm:w-96" aria-hidden="true">
-                <img src="images/gheimeh.webp" alt="" className="absolute left-0 top-0 size-40 rounded-full border-4 border-[#ffc43d] object-cover shadow-2xl sm:size-52" />
-                <img src="images/joojeh.webp" alt="" className="absolute bottom-0 right-0 size-44 rounded-full border-4 border-white object-cover shadow-2xl sm:size-60" />
+              <div className="flex justify-center -space-x-6 space-x-reverse" aria-hidden="true">
+                {menu.map((food) => <img key={food.id} src={food.image} alt="" className="size-28 rounded-full border-4 border-[#ffe3a1] object-cover shadow-2xl sm:size-40" />)}
               </div>
             </div>
           </section>
@@ -248,18 +247,18 @@ function Dashboard({ userId }: { userId: string }) {
               <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-xl font-black">منوی امروز</h2><p className="mt-1 text-sm text-[#50655d]">{n(menu.length)} انتخاب برای ناهار</p></div><div className="flex flex-wrap gap-1.5" aria-label="دسته غذا">{['همه غذاها', 'کبابی', 'خورشتی'].map((item) => <button key={item} onClick={() => setCategory(item)} aria-pressed={category === item} className={`min-h-11 rounded-xl px-3 text-sm font-bold ${category === item ? 'bg-[#d9eee3] text-[#164b3e]' : 'bg-white text-[#50655d] hover:bg-[#eaf3ee]'}`}>{item}</button>)}</div></div>
               <div className="mt-4 grid gap-3 sm:grid-cols-2 2xl:grid-cols-3 min-[1350px]:grid-cols-3">
                 {menu.filter((food) => category === 'همه غذاها' || food.category === category).map((food) => <article key={food.id} className={`${card} group flex min-w-0 flex-col overflow-hidden shadow-[0_10px_30px_-18px_rgba(13,59,50,.35)]`}>
-                  <div className="relative h-48 overflow-hidden bg-[#dde9df] sm:h-56 motion-safe:[&_img]:transition-transform motion-safe:[&_img]:duration-500 group-hover:[&_img]:scale-105"><Photo src={food.image} alt={food.name} /><span className="absolute right-3 top-3 rounded-lg bg-white px-2.5 py-1 text-xs font-black text-[#164b3e]">{food.category}</span></div>
+                  <div className="relative h-48 overflow-hidden bg-[#dde9df] sm:h-56 motion-safe:[&_img]:transition-transform motion-safe:[&_img]:duration-500"><Photo src={food.image} alt={food.name} /><span className="absolute right-3 top-3 rounded-lg bg-white px-2.5 py-1 text-xs font-black text-[#164b3e]">{food.category}</span></div>
                   <div className="flex flex-1 flex-col p-3.5"><h3 className="text-lg font-black">{food.name}</h3><p className="mb-3 mt-1 text-sm leading-6 text-[#50655d]">{food.description}</p><div className="mt-auto flex items-center justify-between gap-2 border-t border-[#e8eeea] pt-3"><span><strong className="font-black">{n(food.price)}</strong> <span className="text-sm text-[#50655d]">تومان</span></span><button onClick={() => change(food.id, 1)} disabled={ordered || count >= maxPortions || (cart[food.id] || 0) >= stock(food.id)} className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-[#ffc43d] px-4 text-sm font-black text-[#1f2a12] hover:bg-[#ffd36b] disabled:bg-slate-100 disabled:text-slate-500" aria-label={`افزودن ${food.name}`}><Plus size={18} /> افزودن</button></div></div>
                 </article>)}
               </div>
             </section>
-            <section id="basket" className={`${card} scroll-mt-5 p-4 sm:p-5`}>
+            <section id="basket" className={`${card} scroll-mt-5 p-4 sm:p-5 xl:sticky xl:top-5`}>
               <div className="flex items-center gap-3"><span className={icons}><ShoppingBag size={21} /></span><div><h2 className="font-black">سبد سفارش</h2><p className="text-sm text-[#50655d]">{n(count)} پرس انتخاب‌شده</p></div></div>
               <div className="my-4 border-y border-[#e5ebe7] py-3">
                 {!count && <p className="rounded-xl bg-[#f4f8f5] p-3 text-sm leading-6 text-[#50655d]">هنوز غذایی انتخاب نکرده‌ای. از منوی امروز شروع کن.</p>}
                 {menu.filter((food) => cart[food.id]).map((food) => <div className="flex min-h-11 flex-wrap items-center justify-between gap-2" key={food.id}><span className="text-sm font-bold">{food.name}</span><div className="flex items-center gap-1"><button className={`${icons} hover:bg-[#d8eee2]`} onClick={() => change(food.id, -1)} aria-label={`کاهش تعداد ${food.name}`}><Minus size={15} /></button><span className="min-w-5 text-center text-sm">{n(cart[food.id])}</span><button className={`${icons} hover:bg-[#d8eee2] disabled:text-slate-500`} onClick={() => change(food.id, 1)} disabled={count >= maxPortions || cart[food.id] >= stock(food.id)} aria-label={`افزایش تعداد ${food.name}`}><Plus size={15} /></button></div></div>)}
               </div>
-              <fieldset><legend className="mb-2 flex items-center gap-2 text-sm font-extrabold"><Clock3 size={17} className="text-[#0f6b57]" /> زمان تحویل</legend><div className="grid grid-cols-3 gap-2">{slots.map((item) => <button key={item} onClick={() => { setSlot(item); setNotice('') }} disabled={!!slotProblem(item)} aria-pressed={slot === item} className={`min-h-14 rounded-xl border px-1 text-sm font-black disabled:text-slate-500 ${slot === item ? 'border-[#0c7566] bg-[#e9f5ed] text-[#10564b]' : 'border-[#e2e8e6] text-[#50655d]'}`}><span dir="ltr" className="block">{time(item)}</span><span className="block text-xs font-medium">{slotProblem(item) || 'قابل سفارش'}</span></button>)}</div></fieldset>
+              <fieldset><legend className="mb-2 flex items-center gap-2 text-sm font-extrabold"><Clock3 size={17} className="text-[#0f6b57]" /> زمان تحویل</legend><div className="grid grid-cols-3 gap-2">{slots.map((item) => <button key={item} onClick={() => { setSlot(item); setNotice('') }} disabled={!!slotProblem(item)} aria-pressed={slot === item} className={`min-h-14 rounded-xl border px-1 text-sm font-black disabled:text-slate-500 ${slot === item && !slotProblem(item) ? 'border-[#0f6b57] bg-[#0f6b57] text-white shadow-lg' : 'border-[#d9e5e1] text-[#132721] hover:border-[#0f6b57] disabled:border-dashed disabled:bg-[#f4f6f5]'}`}><span dir="ltr" className="block">{time(item)}</span><span className="block text-xs font-medium">{slotProblem(item) || 'قابل سفارش'}</span></button>)}</div></fieldset>
               {problem && <p className="mt-2 text-sm text-amber-900">این بازه قابل انتخاب نیست ({problem}). بازه دیگری انتخاب کن یا تعداد را کم کن.</p>}
               <div className="my-4 flex items-center justify-between gap-2 border-t border-[#e5ebe7] pt-4 text-sm"><span>مبلغ کل</span><strong>{n(price(cart))} تومان</strong></div>
               <p className="mb-2 text-sm text-[#50655d]">{ordered ? 'سفارش امروزت ثبت شده است.' : 'هر دانشجو روزی یک سفارش، حداکثر ۲ پرس.'}</p>

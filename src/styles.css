@@ -22,6 +22,15 @@
 }
 
 html { scroll-behavior: smooth; }
+h1, h2, h3 { text-wrap: balance; }
+strong, time { font-variant-numeric: tabular-nums; }
+button, a, input, select { transition: background-color .15s, border-color .15s, color .15s; }
+input, select { border-color: #d9e5e1; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  * { transition: none !important; }
+}
 
 @media print {
   body * { visibility: hidden; }

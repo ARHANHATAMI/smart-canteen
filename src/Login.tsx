@@ -16,7 +16,7 @@ export default function Login() {
     else if (!data.session) setMessage('لینک تأیید به ایمیلت فرستاده شد. بعد از تأیید وارد شو.')
   }
   return <div dir="rtl" className="girih grid min-h-dvh place-items-center bg-[#0d3b32] p-4">
-    <div className="grid w-full max-w-3xl overflow-hidden rounded-[28px] bg-white shadow-2xl md:grid-cols-2"><img src="images/joojeh.webp" alt="جوجه کباب زعفرانی" className="h-44 w-full object-cover md:h-full" /><form className="space-y-4 p-7 text-[#132721]" onSubmit={(event) => { event.preventDefault(); void submit(false) }}>
+    <div className="grid w-full max-w-3xl overflow-hidden rounded-[28px] bg-white shadow-2xl md:grid-cols-2"><img src="images/koobideh.jpg" alt="چلو کباب کوبیده" className="h-44 w-full object-cover md:h-full" /><form className="space-y-4 p-7 text-[#132721]" onSubmit={(event) => { event.preventDefault(); void submit(false) }}>
       <h1 className="text-2xl font-black">سلام، خوش اومدی</h1>
       <label className="block text-sm font-bold">ایمیل<input dir="ltr" type="email" required autoComplete="email" className={field} value={email} onChange={(event) => setEmail(event.target.value)} /></label>
       <label className="block text-sm font-bold">رمز عبور<input dir="ltr" type="password" required minLength={6} autoComplete="current-password" className={field} value={password} onChange={(event) => setPassword(event.target.value)} /></label>
