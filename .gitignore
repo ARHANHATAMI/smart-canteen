@@ -2,3 +2,5 @@ node_modules
 
 deploy.ps1
 deploy.bat
+
+supabase/.temp/
