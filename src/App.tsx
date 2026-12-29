@@ -3,12 +3,17 @@ import {
   Clock3, Dna, FlaskConical, GraduationCap, Info, LayoutGrid, ListOrdered, MapPin,
   Minus, Plus, Search, ShoppingBag, SlidersHorizontal, Timer, Utensils, Zap,
 } from 'lucide-react'
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { db, fetchData, type Usage } from './db'
 import Login from './Login'
+import Admin from './Admin'
+import Ticket from './Ticket'
+import { Convergence } from './Convergence'
+import { card, primary, secondary, icons, Photo, Heading, Badge, Metric } from './ui'
 import { usePlan } from './usePlan'
-import { menu, slots, capacity, maxPortions, names, tones, type Order, type Cooking, today, n, num, time, sum, price, itemsLabel, minutesSince13, kitchenClock } from './domain'
+import type { Task } from './genetic-scheduler'
+import { menu, slots, capacity, maxPortions, names, type Order, type Cooking, today, n, num, time, sum, price, itemsLabel, minutesSince13, kitchenClock } from './domain'
 
 const tabs = [
   { key: 'student', label: 'سفارش غذا', icon: Utensils },
@@ -16,6 +21,7 @@ const tabs = [
   { key: 'planner', label: 'زمان‌بندی ژنتیک', icon: Dna },
   { key: 'admin', label: 'گزارش مدیریت', icon: ChartNoAxesCombined },
 ] as const
+const NO_TASKS: Task[] = []
 type View = typeof tabs[number]['key']
 const orderErrors: Record<string, string> = {
   slot_passed: 'این بازه گذشته است. بازه دیگری انتخاب کن.',
@@ -27,37 +33,6 @@ const orderErrors: Record<string, string> = {
   cannot_cancel: 'این سفارش دیگر قابل لغو نیست.',
 }
 const normalize = (text: string) => text.replace(/ي/g, 'ی').replace(/ك/g, 'ک')
-const card = 'rounded-2xl border border-[#e2e8e6] bg-white'
-const primary = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#0f6b57] px-4 text-sm font-extrabold text-white hover:bg-[#065b50] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-600'
-const secondary = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[#d9e5e1] bg-white px-4 text-sm font-bold text-[#125448] hover:bg-[#edf7f3] disabled:cursor-not-allowed disabled:text-slate-500'
-const icons = 'grid size-11 shrink-0 place-items-center rounded-xl bg-[#eff7f4] text-[#0f6b57]'
-
-function Photo({ src, alt, priority = false }: { src: string; alt: string; priority?: boolean }) {
-  const [failed, setFailed] = useState(false)
-  return failed && priority ? null : failed
-    ? <div className="absolute inset-0 grid place-items-center bg-gradient-to-br from-[#f6e3b4] to-[#bfe0cd] text-[#125448]" role="img" aria-label={alt}><Utensils size={44} strokeWidth={1.5} /></div>
-    : <img src={src} alt={alt} loading={priority ? 'eager' : 'lazy'} onError={() => setFailed(true)} className="absolute inset-0 size-full object-cover" />
-}
-
-function Heading({ tag, title, description, action }: { tag: string; title: string; description: string; action?: ReactNode }) {
-  return <div className="flex flex-wrap items-end justify-between gap-4">
-    <div><p className="mb-1.5 text-sm font-extrabold text-[#0f6b57]">{tag}</p><h1 className="text-[clamp(1.8rem,3vw,2.65rem)] font-black leading-tight text-[#132721]">{title}</h1><p className="mt-2 text-sm leading-7 text-[#50655d]">{description}</p></div>
-    {action}
-  </div>
-}
-
-function Badge({ status }: { status: number }) {
-  return <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-extrabold ${tones[status]}`}>{names[status]}</span>
-}
-
-function Metric({ title, value, caption, icon: Icon }: { title: string; value: ReactNode; caption: string; icon: typeof Clock3 }) {
-  return <article className={`${card} p-4 sm:p-5`}>
-    <div className="flex items-center justify-between gap-2"><p className="text-sm font-bold text-[#50655d]">{title}</p><span className={icons}><Icon size={19} /></span></div>
-    <strong className="mt-3 block text-2xl font-black text-[#132721]">{value}</strong>
-    <p className="mt-1 text-sm text-[#50655d]">{caption}</p>
-  </article>
-}
-
 export default function App() {
   const [session, setSession] = useState<Session | null | undefined>(undefined)
   useEffect(() => {
@@ -90,7 +65,7 @@ function Dashboard({ userId }: { userId: string }) {
   const [day, setDay] = useState(today)
   const [ticket, setTicket] = useState<Order | null>(null)
   const tasks = useMemo(() => orders.filter((order) => order.status < 2).flatMap((order) => menu.filter((food) => order.items[food.id] && !order.done?.includes(food.id) && !(cooking?.food === food.id && cooking.orderIds.includes(order.id))).map((food) => ({ id: order.id, food: food.id, qty: order.items[food.id], duration: food.duration, due: order.due }))), [orders, cooking])
-  const { plan, pending } = usePlan(tasks, settings.generations, settings.weight, settings.seed, kitchenClock(demo, completedMinutes, cooking))
+  const { plan, pending } = usePlan(role === 'student' ? NO_TASKS : tasks, settings.generations, settings.weight, settings.seed, kitchenClock(demo, completedMinutes, cooking))
   const waiting = new Set(tasks.map((task) => task.id)).size
   const staff = role !== 'student'
   const myOrders = orders.filter((order) => order.mine)
@@ -100,9 +75,17 @@ function Dashboard({ userId }: { userId: string }) {
   // دقیقه فعلی آشپزخانه
   const now = kitchenClock(demo, completedMinutes, cooking)
   // توان آشپزخانه سمت سرور بررسی می‌شود، چون دانشجو سفارش دیگران را نمی‌بیند
+  const [open, setOpen] = useState<Record<number, boolean>>({})
+  useEffect(() => {
+    let stale = false
+    const items = Object.fromEntries(Object.entries(cart).filter(([, qty]) => qty > 0))
+    void db.functions.invoke('place-order', { body: { check: true, items } }).then(({ data }) => { if (!stale) setOpen(data?.slots ?? {}) })
+    return () => { stale = true }
+  }, [cart, usage, cooking, completedMinutes])
   const slotProblem = (due: number) => {
     if (due <= now || (!demo && minutesSince13() >= due)) return 'گذشته'
     if (used(due) + count > capacity || used(due) >= capacity) return 'ظرفیت کافی نیست'
+    if (open[due] === false) return 'آشپزخانه پر است'
     return ''
   }
   const soldOut = menu.find((food) => (cart[food.id] || 0) > stock(food.id))
@@ -118,6 +101,7 @@ function Dashboard({ userId }: { userId: string }) {
   async function refresh() {
     try {
       const data = await fetchData(today(), userId)
+      for (const row of data.menu) Object.assign(menu.find((food) => food.id === row.id) ?? {}, row)
       setOrders(data.orders); setUsage(data.usage); setRole(data.role); setDemo(data.demo); setCompletedMinutes(data.minutes); setCooking(data.cooking)
     } catch { fail() }
   }
@@ -153,14 +137,17 @@ function Dashboard({ userId }: { userId: string }) {
     setCart((current) => ({ ...current, [id]: Math.max(0, Math.min(stock(id), maxPortions - sum(current) + (current[id] || 0), (current[id] || 0) + delta)) }))
     setNotice('')
   }
-  // زمان تخمینی سفارش‌های تازه را دستگاه کادر برای دانشجو ثبت می‌کند
+  // دستگاه کادر با هر تغییر صف، زمان تخمینی را به‌روز می‌کند
+  const sentFor = useRef('')
   useEffect(() => {
-    if (!staff || pending) return
+    const key = JSON.stringify(tasks)
+    if (!staff || pending || sentFor.current === key) return
+    sentFor.current = key
     for (const order of orders) {
       const value = eta(order.id)
-      if (order.status < 2 && order.eta == null && value !== null) void db.from('orders').update({ eta: value }).eq('id', order.id).then()
+      if (order.status < 2 && value !== null && (order.eta == null || Math.abs(order.eta - value) > 1)) void db.from('orders').update({ eta: value }).eq('id', order.id).then()
     }
-  }, [orders, plan, pending, staff])
+  }, [tasks, plan, pending, staff])
   async function checkout() {
     if (!count || problem || busy || ordered) return
     const items = Object.fromEntries(Object.entries(cart).filter(([, qty]) => qty > 0))
@@ -272,7 +259,7 @@ function Dashboard({ userId }: { userId: string }) {
                 {!count && <p className="rounded-xl bg-[#f4f8f5] p-3 text-sm leading-6 text-[#50655d]">هنوز غذایی انتخاب نکرده‌ای. از منوی امروز شروع کن.</p>}
                 {menu.filter((food) => cart[food.id]).map((food) => <div className="flex min-h-11 flex-wrap items-center justify-between gap-2" key={food.id}><span className="text-sm font-bold">{food.name}</span><div className="flex items-center gap-1"><button className={`${icons} hover:bg-[#d8eee2]`} onClick={() => change(food.id, -1)} aria-label={`کاهش تعداد ${food.name}`}><Minus size={15} /></button><span className="min-w-5 text-center text-sm">{n(cart[food.id])}</span><button className={`${icons} hover:bg-[#d8eee2] disabled:text-slate-500`} onClick={() => change(food.id, 1)} disabled={count >= maxPortions || cart[food.id] >= stock(food.id)} aria-label={`افزایش تعداد ${food.name}`}><Plus size={15} /></button></div></div>)}
               </div>
-              <fieldset><legend className="mb-2 flex items-center gap-2 text-sm font-extrabold"><Clock3 size={17} className="text-[#0f6b57]" /> زمان تحویل</legend><div className="grid grid-cols-3 gap-2">{slots.map((item) => <button key={item} onClick={() => { setSlot(item); setNotice('') }} disabled={!!slotProblem(item)} aria-pressed={slot === item} className={`min-h-14 rounded-xl border px-1 text-sm font-black disabled:text-slate-500 ${slot === item ? 'border-[#0c7566] bg-[#e9f5ed] text-[#10564b]' : 'border-[#e2e8e6] text-[#50655d]'}`}><span dir="ltr" className="block">{time(item)}</span><span className="block text-xs font-medium">{slotProblem(item) || `${n(capacity - used(item))} ظرفیت`}</span></button>)}</div></fieldset>
+              <fieldset><legend className="mb-2 flex items-center gap-2 text-sm font-extrabold"><Clock3 size={17} className="text-[#0f6b57]" /> زمان تحویل</legend><div className="grid grid-cols-3 gap-2">{slots.map((item) => <button key={item} onClick={() => { setSlot(item); setNotice('') }} disabled={!!slotProblem(item)} aria-pressed={slot === item} className={`min-h-14 rounded-xl border px-1 text-sm font-black disabled:text-slate-500 ${slot === item ? 'border-[#0c7566] bg-[#e9f5ed] text-[#10564b]' : 'border-[#e2e8e6] text-[#50655d]'}`}><span dir="ltr" className="block">{time(item)}</span><span className="block text-xs font-medium">{slotProblem(item) || 'قابل سفارش'}</span></button>)}</div></fieldset>
               {problem && <p className="mt-2 text-sm text-amber-900">این بازه قابل انتخاب نیست ({problem}). بازه دیگری انتخاب کن یا تعداد را کم کن.</p>}
               <div className="my-4 flex items-center justify-between gap-2 border-t border-[#e5ebe7] pt-4 text-sm"><span>مبلغ کل</span><strong>{n(price(cart))} تومان</strong></div>
               <p className="mb-2 text-sm text-[#50655d]">{ordered ? 'سفارش امروزت ثبت شده است.' : 'هر دانشجو روزی یک سفارش، حداکثر ۲ پرس.'}</p>
@@ -308,50 +295,11 @@ function Dashboard({ userId }: { userId: string }) {
           </div>
         </>}
 
-        {view === 'admin' && <>
-          <Heading tag="مدیریت سلف" title="گزارش عملیات" description="وضعیت سفارش‌ها، ارزش سفارش‌های ثبت‌شده و ظرفیت تحویل امروز." />
-          <div className="grid gap-3 sm:grid-cols-3"><Metric title="کل سفارش‌ها" value={n(orders.length)} caption="سفارش‌های امروز" icon={ShoppingBag} /><Metric title="ارزش سفارش‌ها" value={n(orders.reduce((total, order) => total + price(order.items), 0))} caption="تومان · بدون پرداخت واقعی" icon={ChartNoAxesCombined} /><Metric title="تحویل‌شده" value={n(statuses[3])} caption="سفارش" icon={Check} /></div>
-          <section className={`${card} p-5`}><h2 className="text-xl font-black">ظرفیت بازه‌های تحویل</h2>{slots.map((item) => <div key={item} className="mt-5"><div className="mb-2 flex justify-between gap-3 text-sm"><strong dir="ltr">{time(item)}</strong><span>{n(used(item))} از {n(capacity)} پرس</span></div><progress aria-label={`ظرفیت مصرف‌شده ساعت ${time(item)}`} value={used(item)} max={capacity} className="h-3 w-full overflow-hidden rounded-full [&::-webkit-progress-bar]:bg-[#edf2ef] [&::-webkit-progress-value]:rounded-full [&::-webkit-progress-value]:bg-[#0f6b57] [&::-moz-progress-bar]:bg-[#0f6b57]" /></div>)}</section>
-        </>}
+        {view === 'admin' && <Admin orders={orders} used={used} />}
         <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-[#e1e8e3] pt-4 text-sm text-[#50655d]"><span>دانشگاه صنعتی ارومیه · سامانه سفارش غذای دانشگاه</span><button className={secondary} onClick={() => void db.auth.signOut()}>خروج از حساب</button></footer>
       </main>
       {view === 'student' && count > 0 && <a href="#basket" className={`${primary} fixed inset-x-4 bottom-20 z-20 shadow-xl lg:hidden`}><ShoppingBag size={17} /> {n(count)} پرس · {n(price(cart))} تومان · مشاهده سبد</a>}
-      {ticket && <div role="dialog" aria-modal="true" aria-label="فیش سفارش" className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4" onClick={() => setTicket(null)} onKeyDown={(event) => {
-        if (event.key === 'Escape') setTicket(null)
-        if (event.key !== 'Tab') return
-        // تمرکز کیبورد داخل پنجره می‌ماند
-        const buttons = [...event.currentTarget.querySelectorAll('button')]
-        const next = (buttons.indexOf(document.activeElement as HTMLButtonElement) + (event.shiftKey ? -1 : 1) + buttons.length) % buttons.length
-        event.preventDefault()
-        buttons[next]?.focus()
-      }}>
-        <div tabIndex={-1} className="ticket w-full max-w-xs rounded-2xl bg-white p-6 text-center" onClick={(event) => event.stopPropagation()}>
-          <p className="text-sm font-bold">سلف دانشگاه صنعتی ارومیه</p>
-          <strong className="my-3 block text-4xl font-black">#{num(ticket.id)}</strong>
-          <ul className="border-y border-dashed border-slate-400 py-3 text-sm leading-8">{menu.filter((food) => ticket.items[food.id]).map((food) => <li key={food.id}>{n(ticket.items[food.id])} × {food.name}</li>)}</ul>
-          <p className="mt-3 text-sm">تحویل ساعت <strong>{time(ticket.due)}</strong></p>
-          <p className="mt-1 text-sm">{n(price(ticket.items))} تومان</p>
-          <div className="mt-4 flex gap-2 print:hidden"><button autoFocus className={`${primary} flex-1`} onClick={() => window.print()}>چاپ</button><button className={`${secondary} flex-1`} onClick={() => setTicket(null)}>بستن</button></div>
-        </div>
-      </div>}
+      {ticket && <Ticket ticket={ticket} onClose={() => setTicket(null)} />}
     </div>
   </div>
-}
-
-function Convergence({ values, baseline }: { values: number[]; baseline: number }) {
-  if (!values.length) return <p className="mt-5 rounded-xl bg-[#f4f8f5] p-4 text-sm">داده‌ای برای نمایش وجود ندارد.</p>
-  const top = Math.max(...values, baseline) + 1
-  const bottom = Math.max(0, Math.min(...values) - 1)
-  const y = (value: number) => 116 - (value - bottom) / (top - bottom) * 100
-  const points = values.map((value, i) => `${12 + i * 376 / Math.max(1, values.length - 1)},${y(value)}`).join(' ')
-  return <figure className="mt-4 rounded-xl bg-[#f4f8f5] p-3">
-    <svg viewBox="0 0 400 130" className="h-auto w-full" role="img" aria-label={`بهترین امتیاز از ${n(values[0])} به ${n(values.at(-1)!)} رسید`}>
-      {[16, 41, 66, 91, 116].map((line) => <line key={line} x1="12" x2="388" y1={line} y2={line} stroke="#dbe6df" />)}
-      <line x1="12" x2="388" y1={y(baseline)} y2={y(baseline)} stroke="#786345" strokeWidth="2" strokeDasharray="5 4" />
-      <polygon points={`12,116 ${points} 388,116`} fill="#cdeadd" />
-      <polyline points={points} fill="none" stroke="#0f6b57" strokeWidth="3" strokeLinejoin="round" />
-    </svg>
-    <div dir="ltr" className="flex justify-between px-2 text-xs text-[#50655d]"><span>{n(0)}</span><span>{n(values.length - 1)}</span></div>
-    <figcaption className="mt-3 flex flex-wrap gap-3 text-sm text-[#50655d]"><span className="flex items-center gap-2"><span className="h-1 w-4 rounded bg-[#0f6b57]" /> ژنتیک</span><span className="flex items-center gap-2"><span className="w-4 border-t-2 border-dashed border-[#786345]" /> موعد اول دسته‌ای</span><span className="mr-auto">محور افقی: نسل</span></figcaption>
-  </figure>
 }

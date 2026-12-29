@@ -1,4 +1,5 @@
-// فقط الگوریتم ژنتیک: هم دسته‌بندی پخت و هم ترتیب پخت را تعیین می‌کند.
+// برنامه پخت (دسته‌بندی و ترتیب) را الگوریتم ژنتیک می‌سازد.
+// پذیرش سفارش جدید با جست‌وجوی دقیق (برنامه‌ریزی پویا) بررسی می‌شود؛ پاسخ آن یکی از بذرهای ژنتیک است.
 // هر کار = یک غذا از یک سفارش. کروموزوم = ترتیب کارها + ژن «ادغام با دسته قبلی».
 export type Task = { id: number; food: number; qty: number; duration: number; due: number }
 export type Batch = { food: number; qty: number; orderIds: number[]; start: number; end: number }
