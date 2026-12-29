@@ -98,6 +98,20 @@ export function fitsDeadlines(tasks: Task[], offset: number) {
   return onTimePlan(tasks.map((job) => ({ ...job, due: job.due - offset }))) !== null
 }
 
+// سفارش‌هایی که از قبل عقب افتاده‌اند نباید همه سفارش‌های جدید را ببندند:
+// کمترین دیرکرد اجتناب‌ناپذیر صف فعلی پیدا می‌شود و سفارش جدید نباید آن را بیشتر کند
+export function fitsNewOrder(queue: Task[], added: Task[], offset: number) {
+  const late = (delay: number) => queue.map((job) => ({ ...job, due: job.due + delay }))
+  let low = 0
+  let high = 1000
+  while (low < high) {
+    const mid = (low + high) >> 1
+    if (fitsDeadlines(late(mid), offset)) high = mid
+    else low = mid + 1
+  }
+  return fitsDeadlines([...late(low), ...added], offset)
+}
+
 export function runGenetic(tasks: Task[], generations: number, lateWeight: number, seed: number, offset = 0) {
   const jobs = tasks.map((job) => ({ ...job, due: job.due - offset }))
   let state = seed || 1

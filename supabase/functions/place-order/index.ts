@@ -1,5 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { fitsDeadlines, type Task } from './genetic-scheduler.ts'
+import { fitsNewOrder, type Task } from './genetic-scheduler.ts'
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -28,7 +28,7 @@ Deno.serve(async (req) => {
     if (error) break
     if (items.some(([food]) => !queue.durations[food])) return reply({ error: 'bad_request' }, 400)
     const added: Task[] = items.map(([food, qty]) => ({ id: Number.MAX_SAFE_INTEGER, food: Number(food), qty, duration: queue.durations[food], due }))
-    if (!fitsDeadlines([...queue.tasks, ...added], queue.offset)) return reply({ error: 'kitchen_full' }, 409)
+    if (!fitsNewOrder(queue.tasks, added, queue.offset)) return reply({ error: 'kitchen_full' }, 409)
     const placed = await admin.rpc('place_order_checked', { p_user: auth.user.id, p_due: due, p_items: body.items, p_seen: queue.seen })
     if (!placed.error) return reply({ id: placed.data })
     if (placed.error.message.includes('queue_changed')) continue

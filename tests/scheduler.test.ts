@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { fitsDeadlines, runGenetic, type Task } from '../src/genetic-scheduler.ts'
+import { fitsDeadlines, fitsNewOrder, runGenetic, type Task } from '../src/genetic-scheduler.ts'
 
 const durations = [0, 13, 11, 6]
 let state = 7
@@ -31,4 +31,10 @@ test('فشار زیاد سریع بررسی می‌شود', () => {
   for (let k = 0; k < 20; k++) fitsDeadlines(scenario(40), 0)
   fitsDeadlines(Array.from({ length: 30 }, (_, id) => task(id, 1 + (id % 3), 1, 60)), 0)
   assert.ok(performance.now() - start < 2000)
+})
+
+test('سفارش عقب‌افتاده قبلی همه سفارش‌های جدید را نمی‌بندد', () => {
+  const queue = [task(1, 1, 1, 30)]
+  assert.equal(fitsNewOrder(queue, [task(2, 1, 1, 60)], 29), true)
+  assert.equal(fitsNewOrder(queue, [task(2, 2, 1, 45)], 29), false)
 })
