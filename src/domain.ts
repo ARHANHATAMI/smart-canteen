@@ -5,7 +5,12 @@ export const menu = [
 ] as const
 export const slots = [30, 45, 60]
 export const capacity = 24
-export const maxPortions = 10 // برابر ظرفیت یک دیگ در زمان‌بند
+export const maxPortions = 2 // سقف هر دانشجو در روز
+// بازه ۳۰ یعنی ساعت ۱۳:۳۰ به وقت تهران
+export const slotPassed = (due: number) => {
+  const [hour, minute] = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Tehran', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date()).split(':').map(Number)
+  return hour * 60 + minute >= 13 * 60 + due
+}
 export const names = ['در صف پخت', 'در حال آماده‌سازی', 'آماده تحویل', 'تحویل‌شده'] as const
 export const tones = ['bg-slate-100 text-slate-700', 'bg-amber-100 text-amber-900', 'bg-teal-50 text-teal-800', 'bg-slate-100 text-slate-700']
 export type Order = { id: number; items: Record<number, number>; due: number; status: number; mine?: boolean; eta?: number | null; done?: number[] }

@@ -7,9 +7,8 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { db, fetchData, type Usage } from './db'
 import Login from './Login'
-import { fitsDeadlines } from './genetic-scheduler'
 import { usePlan } from './usePlan'
-import { menu, slots, capacity, maxPortions, names, tones, type Order, type Cooking, today, n, num, time, sum, price, itemsLabel } from './domain'
+import { menu, slots, capacity, maxPortions, names, tones, type Order, type Cooking, today, n, num, time, sum, price, itemsLabel, slotPassed } from './domain'
 
 const tabs = [
   { key: 'student', label: 'سفارش غذا', icon: Utensils },
@@ -18,6 +17,14 @@ const tabs = [
   { key: 'admin', label: 'گزارش مدیریت', icon: ChartNoAxesCombined },
 ] as const
 type View = typeof tabs[number]['key']
+const orderErrors: Record<string, string> = {
+  slot_passed: 'این بازه گذشته است. بازه دیگری انتخاب کن.',
+  slot_full: 'ظرفیت این بازه پر شد. بازه دیگری انتخاب کن.',
+  out_of_stock: 'موجودی غذا کافی نیست.',
+  daily_limit: 'امروز یک بار سفارش داده‌ای.',
+  portion_limit: 'حداکثر ۲ پرس در روز.',
+  kitchen_full: 'آشپزخانه تا این ساعت نمی‌رسد. بازه دیرتری انتخاب کن.',
+}
 const normalize = (text: string) => text.replace(/ي/g, 'ی').replace(/ك/g, 'ک')
 const card = 'rounded-2xl border border-[#e2e8e6] bg-white'
 const primary = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#0f6b57] px-4 text-sm font-extrabold text-white hover:bg-[#065b50] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-600'
@@ -66,6 +73,7 @@ function Dashboard({ userId }: { userId: string }) {
   const [orders, setOrders] = useState<Order[]>([])
   const [usage, setUsage] = useState<Usage[]>([])
   const [role, setRole] = useState('student')
+  const [demo, setDemo] = useState(false)
   const [busy, setBusy] = useState(false)
   const [cart, setCart] = useState<Record<number, number>>({})
   const [slot, setSlot] = useState(45)
@@ -90,13 +98,14 @@ function Dashboard({ userId }: { userId: string }) {
   const count = sum(cart)
   // دقیقه فعلی آشپزخانه (ساعت شبیه‌سازی‌شده دمو)
   const now = completedMinutes + (cooking?.minutes || 0)
+  // توان آشپزخانه سمت سرور بررسی می‌شود، چون دانشجو سفارش دیگران را نمی‌بیند
   const slotProblem = (due: number) => {
-    if (due <= now) return 'گذشته'
+    if (due <= now || (!demo && slotPassed(due))) return 'گذشته'
     if (used(due) + count > capacity || used(due) >= capacity) return 'ظرفیت کافی نیست'
-    const added = menu.filter((food) => cart[food.id]).map((food) => ({ id: Number.MAX_SAFE_INTEGER, food: food.id, qty: cart[food.id], duration: food.duration, due }))
-    return count && !fitsDeadlines([...tasks, ...added], now) ? 'آشپزخانه نمی‌رسد' : ''
+    return ''
   }
   const soldOut = menu.find((food) => (cart[food.id] || 0) > stock(food.id))
+  const ordered = myOrders.length > 0
   const problem = soldOut ? `موجودی ${soldOut.name} کافی نیست` : slotProblem(slot)
   const statuses = names.map((_, i) => orders.filter((order) => order.status === i).length)
 
@@ -108,7 +117,7 @@ function Dashboard({ userId }: { userId: string }) {
   async function refresh() {
     try {
       const data = await fetchData(today(), userId)
-      setOrders(data.orders); setUsage(data.usage); setRole(data.role); setCompletedMinutes(data.minutes); setCooking(data.cooking)
+      setOrders(data.orders); setUsage(data.usage); setRole(data.role); setDemo(data.demo); setCompletedMinutes(data.minutes); setCooking(data.cooking)
     } catch { fail() }
   }
   useEffect(() => {
@@ -140,7 +149,7 @@ function Dashboard({ userId }: { userId: string }) {
     window.scrollTo(0, 0)
   }
   function change(id: number, delta: number) {
-    setCart((current) => ({ ...current, [id]: Math.max(0, Math.min(stock(id), maxPortions, (current[id] || 0) + delta)) }))
+    setCart((current) => ({ ...current, [id]: Math.max(0, Math.min(stock(id), maxPortions - sum(current) + (current[id] || 0), (current[id] || 0) + delta)) }))
     setNotice('')
   }
   // زمان تخمینی سفارش‌های تازه را دستگاه کادر برای دانشجو ثبت می‌کند
@@ -152,17 +161,18 @@ function Dashboard({ userId }: { userId: string }) {
     }
   }, [orders, plan, pending, staff])
   async function checkout() {
-    if (!count || problem || busy) return
+    if (!count || problem || busy || ordered) return
     const items = Object.fromEntries(Object.entries(cart).filter(([, qty]) => qty > 0))
     setBusy(true)
-    const { data, error } = await db.rpc('place_order', { p_due: slot, p_items: items })
+    const { data, error } = await db.functions.invoke('place-order', { body: { due: slot, items } })
     setBusy(false)
     if (error) {
-      setNotice(error.message.includes('slot_passed') ? 'این بازه گذشته است. بازه دیگری انتخاب کن.' : error.message.includes('slot_full') ? 'ظرفیت این بازه پر شد. بازه دیگری انتخاب کن.' : error.message.includes('out_of_stock') ? 'موجودی غذا کافی نیست.' : 'سفارش ثبت نشد. دوباره تلاش کن.')
+      const code = await error.context?.json?.().then((body: { error?: string }) => body.error).catch(() => undefined)
+      setNotice(orderErrors[code ?? ''] ?? 'سفارش ثبت نشد. دوباره تلاش کن.')
     } else {
-      setTicket({ id: data as number, items, due: slot, status: 0, mine: true })
+      setTicket({ id: data.id as number, items, due: slot, status: 0, mine: true })
       setCart({})
-      setNotice(`سفارش ${num(data as number)} برای ساعت ${time(slot)} ثبت شد.`)
+      setNotice(`سفارش ${num(data.id as number)} برای ساعت ${time(slot)} ثبت شد.`)
     }
     await refresh()
   }
@@ -239,7 +249,7 @@ function Dashboard({ userId }: { userId: string }) {
               <div className="mt-4 grid gap-3 sm:grid-cols-2 2xl:grid-cols-3 min-[1350px]:grid-cols-3">
                 {menu.filter((food) => category === 'همه غذاها' || food.category === category).map((food) => <article key={food.id} className={`${card} group flex min-w-0 flex-col overflow-hidden shadow-[0_10px_30px_-18px_rgba(13,59,50,.35)]`}>
                   <div className="relative h-48 overflow-hidden bg-[#dde9df] sm:h-56 motion-safe:[&_img]:transition-transform motion-safe:[&_img]:duration-500 group-hover:[&_img]:scale-105"><Photo src={food.image} alt={food.name} /><span className="absolute right-3 top-3 rounded-lg bg-white px-2.5 py-1 text-xs font-black text-[#164b3e]">{food.category}</span></div>
-                  <div className="flex flex-1 flex-col p-3.5"><h3 className="text-lg font-black">{food.name}</h3><p className="mb-3 mt-1 text-sm leading-6 text-[#50655d]">{food.description}</p><div className="mt-auto flex items-center justify-between gap-2 border-t border-[#e8eeea] pt-3"><span><strong className="font-black">{n(food.price)}</strong> <span className="text-sm text-[#50655d]">تومان</span></span><button onClick={() => change(food.id, 1)} disabled={(cart[food.id] || 0) >= Math.min(stock(food.id), maxPortions)} className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-[#ffc43d] px-4 text-sm font-black text-[#1f2a12] hover:bg-[#ffd36b] disabled:bg-slate-100 disabled:text-slate-500" aria-label={`افزودن ${food.name}`}><Plus size={18} /> افزودن</button></div></div>
+                  <div className="flex flex-1 flex-col p-3.5"><h3 className="text-lg font-black">{food.name}</h3><p className="mb-3 mt-1 text-sm leading-6 text-[#50655d]">{food.description}</p><div className="mt-auto flex items-center justify-between gap-2 border-t border-[#e8eeea] pt-3"><span><strong className="font-black">{n(food.price)}</strong> <span className="text-sm text-[#50655d]">تومان</span></span><button onClick={() => change(food.id, 1)} disabled={ordered || count >= maxPortions || (cart[food.id] || 0) >= stock(food.id)} className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-[#ffc43d] px-4 text-sm font-black text-[#1f2a12] hover:bg-[#ffd36b] disabled:bg-slate-100 disabled:text-slate-500" aria-label={`افزودن ${food.name}`}><Plus size={18} /> افزودن</button></div></div>
                 </article>)}
               </div>
             </section>
@@ -247,12 +257,13 @@ function Dashboard({ userId }: { userId: string }) {
               <div className="flex items-center gap-3"><span className={icons}><ShoppingBag size={21} /></span><div><h2 className="font-black">سبد سفارش</h2><p className="text-sm text-[#50655d]">{n(count)} پرس انتخاب‌شده</p></div></div>
               <div className="my-4 border-y border-[#e5ebe7] py-3">
                 {!count && <p className="rounded-xl bg-[#f4f8f5] p-3 text-sm leading-6 text-[#50655d]">هنوز غذایی انتخاب نکرده‌ای. از منوی امروز شروع کن.</p>}
-                {menu.filter((food) => cart[food.id]).map((food) => <div className="flex min-h-11 flex-wrap items-center justify-between gap-2" key={food.id}><span className="text-sm font-bold">{food.name}</span><div className="flex items-center gap-1"><button className={`${icons} hover:bg-[#d8eee2]`} onClick={() => change(food.id, -1)} aria-label={`کاهش تعداد ${food.name}`}><Minus size={15} /></button><span className="min-w-5 text-center text-sm">{n(cart[food.id])}</span><button className={`${icons} hover:bg-[#d8eee2] disabled:text-slate-500`} onClick={() => change(food.id, 1)} disabled={cart[food.id] >= Math.min(stock(food.id), maxPortions)} aria-label={`افزایش تعداد ${food.name}`}><Plus size={15} /></button></div></div>)}
+                {menu.filter((food) => cart[food.id]).map((food) => <div className="flex min-h-11 flex-wrap items-center justify-between gap-2" key={food.id}><span className="text-sm font-bold">{food.name}</span><div className="flex items-center gap-1"><button className={`${icons} hover:bg-[#d8eee2]`} onClick={() => change(food.id, -1)} aria-label={`کاهش تعداد ${food.name}`}><Minus size={15} /></button><span className="min-w-5 text-center text-sm">{n(cart[food.id])}</span><button className={`${icons} hover:bg-[#d8eee2] disabled:text-slate-500`} onClick={() => change(food.id, 1)} disabled={count >= maxPortions || cart[food.id] >= stock(food.id)} aria-label={`افزایش تعداد ${food.name}`}><Plus size={15} /></button></div></div>)}
               </div>
               <fieldset><legend className="mb-2 flex items-center gap-2 text-sm font-extrabold"><Clock3 size={17} className="text-[#0f6b57]" /> زمان تحویل</legend><div className="grid grid-cols-3 gap-2">{slots.map((item) => <button key={item} onClick={() => { setSlot(item); setNotice('') }} disabled={!!slotProblem(item)} aria-pressed={slot === item} className={`min-h-14 rounded-xl border px-1 text-sm font-black disabled:text-slate-500 ${slot === item ? 'border-[#0c7566] bg-[#e9f5ed] text-[#10564b]' : 'border-[#e2e8e6] text-[#50655d]'}`}><span dir="ltr" className="block">{time(item)}</span><span className="block text-xs font-medium">{slotProblem(item) || `${n(capacity - used(item))} ظرفیت`}</span></button>)}</div></fieldset>
               {problem && <p className="mt-2 text-sm text-amber-900">این بازه قابل انتخاب نیست ({problem}). بازه دیگری انتخاب کن یا تعداد را کم کن.</p>}
               <div className="my-4 flex items-center justify-between gap-2 border-t border-[#e5ebe7] pt-4 text-sm"><span>مبلغ کل</span><strong>{n(price(cart))} تومان</strong></div>
-              <button onClick={checkout} disabled={!count || !!problem || busy} className={`${primary} w-full`}>ثبت سفارش <ArrowLeft size={17} /></button>
+              <p className="mb-2 text-sm text-[#50655d]">{ordered ? 'سفارش امروزت ثبت شده است.' : 'هر دانشجو روزی یک سفارش، حداکثر ۲ پرس.'}</p>
+              <button onClick={checkout} disabled={!count || !!problem || busy || ordered} className={`${primary} w-full`}>ثبت سفارش <ArrowLeft size={17} /></button>
               <p className="mt-3 flex items-center gap-2 text-sm text-[#50655d]"><MapPin size={16} /> تحویل حضوری از سلف دانشگاه</p>
             </section>
           </div>

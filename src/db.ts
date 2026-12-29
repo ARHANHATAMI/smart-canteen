@@ -7,15 +7,17 @@ export type Usage = { due: number; food_id: number; qty: number }
 type Row = { id: number; due: number; status: number; user_id: string; eta: number | null; order_items: { food_id: number; qty: number; done: boolean }[] }
 
 export async function fetchData(day: string, userId: string) {
-  const [orders, usage, profile, kitchen] = await Promise.all([
+  const [orders, usage, profile, kitchen, settings] = await Promise.all([
     db.from('orders').select('id,due,status,user_id,eta,order_items(food_id,qty,done)').eq('day', day).order('id'),
     db.rpc('today_usage'),
     db.from('profiles').select('role').eq('id', userId).single(),
     db.from('kitchen_state').select('minutes,cooking').eq('day', day).maybeSingle(),
+    db.from('app_settings').select('demo').single(),
   ])
-  const error = orders.error || usage.error || profile.error || kitchen.error
+  const error = orders.error || usage.error || profile.error || kitchen.error || settings.error
   if (error) throw error
   return {
+    demo: settings.data!.demo as boolean,
     role: profile.data!.role as string,
     minutes: (kitchen.data?.minutes ?? 0) as number,
     cooking: (kitchen.data?.cooking ?? null) as Cooking | null,
