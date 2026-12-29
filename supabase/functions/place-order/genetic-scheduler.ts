@@ -7,6 +7,8 @@ type Chromosome = { order: number[]; join: boolean[] }
 const POPULATION = 100
 const ELITES = 4
 const MAX_BATCH = 10 // حداکثر پرس در یک دیگ/منقل
+// سقف جست‌وجوی دقیق تا درخواست گیر نکند؛ اگر پر شود «برنامه بدون دیرکرد پیدا نشد» فرض می‌شود
+const MAX_STEPS = 20000
 
 function evaluate(tasks: Task[], genes: Chromosome, lateWeight: number) {
   const timeline: Batch[] = []
@@ -53,16 +55,33 @@ function evaluate(tasks: Task[], genes: Chromosome, lateWeight: number) {
 function onTimePlan(jobs: Task[]): Chromosome | null {
   const queues = [...new Set(jobs.map((job) => job.food))].map((food) =>
     jobs.map((_, i) => i).filter((i) => jobs[i].food === food).sort((a, b) => jobs[a].due - jobs[b].due))
-  const memo = new Map<string, number[][] | null>()
+  const dues = [...new Set(jobs.map((job) => job.due))].sort((a, b) => a - b)
+  let steps = 0
+  // کران پایین: اگر کارهای یک مهلت در بهترین حالت هم جا نشوند، این شاخه بی‌فایده است
+  const hopeless = (done: number[], time: number) => dues.some((due) => {
+    let need = 0
+    queues.forEach((queue, f) => {
+      let qty = 0
+      for (let i = done[f]; i < queue.length && jobs[queue[i]].due <= due; i++) qty += jobs[queue[i]].qty
+      if (qty) need += qty + Math.ceil(qty / MAX_BATCH) * (jobs[queue[done[f]]].duration - 1)
+    })
+    return need > 0 && time + need > due
+  })
   const failedAt = new Map<string, number>()
   // از زمان time، باقی‌مانده کارها را بچین
   const solve = (done: number[], time: number): number[][] | null => {
     if (done.every((count, f) => count === queues[f].length)) return []
     const key = done.join()
     if (time >= (failedAt.get(key) ?? Infinity)) return null
-    const cached = memo.get(`${key}@${time}`)
-    if (cached !== undefined) return cached
-    for (let f = 0; f < queues.length; f++) {
+    if (++steps > MAX_STEPS) return null
+    if (hopeless(done, time)) {
+      failedAt.set(key, time)
+      return null
+    }
+    // اول غذایی که زودترین مهلت را دارد
+    const foods = queues.map((_, f) => f).filter((f) => done[f] < queues[f].length)
+      .sort((a, b) => jobs[queues[a][done[a]]].due - jobs[queues[b][done[b]]].due)
+    for (const f of foods) {
       const batch: number[] = []
       let qty = 0
       const options: number[][] = []
@@ -80,7 +99,6 @@ function onTimePlan(jobs: Task[]): Chromosome | null {
       }
     }
     failedAt.set(key, time)
-    memo.set(`${key}@${time}`, null)
     return null
   }
   const batches = solve(queues.map(() => 0), 0)

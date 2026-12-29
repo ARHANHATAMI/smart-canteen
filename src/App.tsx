@@ -24,6 +24,7 @@ const orderErrors: Record<string, string> = {
   daily_limit: 'امروز یک بار سفارش داده‌ای.',
   portion_limit: 'حداکثر ۲ پرس در روز.',
   kitchen_full: 'آشپزخانه تا این ساعت نمی‌رسد. بازه دیرتری انتخاب کن.',
+  cannot_cancel: 'این سفارش دیگر قابل لغو نیست.',
 }
 const normalize = (text: string) => text.replace(/ي/g, 'ی').replace(/ك/g, 'ک')
 const card = 'rounded-2xl border border-[#e2e8e6] bg-white'
@@ -176,6 +177,18 @@ function Dashboard({ userId }: { userId: string }) {
     }
     await refresh()
   }
+  async function cancelOrder(order: Order) {
+    if (busy || !window.confirm(`سفارش ${num(order.id)} لغو شود؟`)) return
+    setBusy(true)
+    const { error } = await db.rpc('cancel_order', { p_id: order.id })
+    setBusy(false)
+    if (error) setNotice(orderErrors[error.message] ?? 'لغو سفارش انجام نشد. دوباره تلاش کن.')
+    else {
+      setTicket(null)
+      setNotice(`سفارش ${num(order.id)} لغو شد.`)
+    }
+    await refresh()
+  }
   async function write(...queries: PromiseLike<{ error: unknown }>[]) {
     setBusy(true)
     const results = await Promise.all(queries)
@@ -267,7 +280,7 @@ function Dashboard({ userId }: { userId: string }) {
               <p className="mt-3 flex items-center gap-2 text-sm text-[#50655d]"><MapPin size={16} /> تحویل حضوری از سلف دانشگاه</p>
             </section>
           </div>
-          {myOrders.length > 0 && <section className={`${card} p-5`}><h2 className="mb-3 text-xl font-black">سفارش‌های من</h2>{myOrders.map((order) => <div key={order.id} className="border-t border-[#e5ebe7] py-4 text-sm"><div className="flex flex-wrap items-center gap-3"><strong>#{num(order.id)}</strong><span>{itemsLabel(order.items)}</span><Badge status={order.status} />{order.status < 2 && order.eta != null && <span className="text-[#0f6b57]">آماده حدود {time(order.eta)}</span>}<button className={`${secondary} mr-auto`} onClick={() => setTicket(order)}>مشاهده فیش</button></div><ol className="mt-3 grid grid-cols-4 gap-1.5">{names.map((label, i) => <li key={label} className={`border-t-4 pt-2 text-xs ${i <= order.status ? 'border-[#0f6b57] font-extrabold' : 'border-[#e2e8e6] text-[#50655d]'}`}>{label}</li>)}</ol></div>)}</section>}
+          {myOrders.length > 0 && <section className={`${card} p-5`}><h2 className="mb-3 text-xl font-black">سفارش‌های من</h2>{myOrders.map((order) => <div key={order.id} className="border-t border-[#e5ebe7] py-4 text-sm"><div className="flex flex-wrap items-center gap-3"><strong>#{num(order.id)}</strong><span>{itemsLabel(order.items)}</span><Badge status={order.status} />{order.status < 2 && order.eta != null && <span className="text-[#0f6b57]">آماده حدود {time(order.eta)}</span>}<button className={`${secondary} mr-auto`} onClick={() => setTicket(order)}>مشاهده فیش</button>{order.status === 0 && !order.done?.length && !(cooking?.orderIds.includes(order.id)) && <button className={secondary} disabled={busy} onClick={() => void cancelOrder(order)}>لغو سفارش</button>}</div><ol className="mt-3 grid grid-cols-4 gap-1.5">{names.map((label, i) => <li key={label} className={`border-t-4 pt-2 text-xs ${i <= order.status ? 'border-[#0f6b57] font-extrabold' : 'border-[#e2e8e6] text-[#50655d]'}`}>{label}</li>)}</ol></div>)}</section>}
         </>}
 
         {view === 'kitchen' && <>
