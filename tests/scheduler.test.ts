@@ -38,3 +38,8 @@ test('سفارش عقب‌افتاده قبلی همه سفارش‌های جد�
   assert.equal(fitsNewOrder(queue, [task(2, 1, 1, 60)], 29), true)
   assert.equal(fitsNewOrder(queue, [task(2, 2, 1, 45)], 29), false)
 })
+
+test('سفارش عقب‌افتاده باعث دیر شدن سفارش به‌موقع نمی‌شود', () => {
+  const queue = [task(1, 1, 1, 30), task(2, 2, 1, 60)]
+  assert.equal(fitsNewOrder(queue, [task(3, 1, 1, 60)], 29), false)
+})
