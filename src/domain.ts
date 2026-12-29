@@ -6,15 +6,20 @@ export const menu = [
 export const slots = [30, 45, 60]
 export const capacity = 24
 export const maxPortions = 2 // سقف هر دانشجو در روز
-// بازه ۳۰ یعنی ساعت ۱۳:۳۰ به وقت تهران
-export const slotPassed = (due: number) => {
-  const [hour, minute] = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Tehran', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date()).split(':').map(Number)
-  return hour * 60 + minute >= 13 * 60 + due
+// دقیقه‌های گذشته از ساعت ۱۳ به وقت تهران (بازه ۳۰ یعنی ۱۳:۳۰)
+export function minutesSince13() {
+  const [hour, minute, second] = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Tehran', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(new Date()).split(':').map(Number)
+  return Math.ceil((hour - 13) * 60 + minute + second / 60)
+}
+// ساعت آشپزخانه: در دمو فقط دقیقه‌های پخت؛ در حالت واقعی هرگز عقب‌تر از ساعت واقعی نیست
+export function kitchenClock(demo: boolean, minutes: number, cooking: Cooking | null) {
+  const simulated = minutes + (cooking?.minutes || 0)
+  return demo ? simulated : Math.max(simulated, minutesSince13(), cooking ? (cooking.at ?? 0) + cooking.minutes : 0)
 }
 export const names = ['در صف پخت', 'در حال آماده‌سازی', 'آماده تحویل', 'تحویل‌شده'] as const
 export const tones = ['bg-slate-100 text-slate-700', 'bg-amber-100 text-amber-900', 'bg-teal-50 text-teal-800', 'bg-slate-100 text-slate-700']
 export type Order = { id: number; items: Record<number, number>; due: number; status: number; mine?: boolean; eta?: number | null; done?: number[] }
-export type Cooking = { food: number; qty: number; orderIds: number[]; minutes: number }
+export type Cooking = { food: number; qty: number; orderIds: number[]; minutes: number; at?: number }
 export const initialOrders: Order[] = [
   { id: 1041, items: { 1: 3 }, due: 60, status: 0 },
   { id: 1042, items: { 2: 1 }, due: 45, status: 0 },

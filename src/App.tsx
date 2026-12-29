@@ -8,7 +8,7 @@ import type { Session } from '@supabase/supabase-js'
 import { db, fetchData, type Usage } from './db'
 import Login from './Login'
 import { usePlan } from './usePlan'
-import { menu, slots, capacity, maxPortions, names, tones, type Order, type Cooking, today, n, num, time, sum, price, itemsLabel, slotPassed } from './domain'
+import { menu, slots, capacity, maxPortions, names, tones, type Order, type Cooking, today, n, num, time, sum, price, itemsLabel, minutesSince13, kitchenClock } from './domain'
 
 const tabs = [
   { key: 'student', label: 'سفارش غذا', icon: Utensils },
@@ -89,18 +89,18 @@ function Dashboard({ userId }: { userId: string }) {
   const [day, setDay] = useState(today)
   const [ticket, setTicket] = useState<Order | null>(null)
   const tasks = useMemo(() => orders.filter((order) => order.status < 2).flatMap((order) => menu.filter((food) => order.items[food.id] && !order.done?.includes(food.id) && !(cooking?.food === food.id && cooking.orderIds.includes(order.id))).map((food) => ({ id: order.id, food: food.id, qty: order.items[food.id], duration: food.duration, due: order.due }))), [orders, cooking])
-  const { plan, pending } = usePlan(tasks, settings.generations, settings.weight, settings.seed, completedMinutes + (cooking?.minutes || 0))
+  const { plan, pending } = usePlan(tasks, settings.generations, settings.weight, settings.seed, kitchenClock(demo, completedMinutes, cooking))
   const waiting = new Set(tasks.map((task) => task.id)).size
   const staff = role !== 'student'
   const myOrders = orders.filter((order) => order.mine)
   const used = (due: number) => usage.filter((row) => row.due === due).reduce((total, row) => total + row.qty, 0)
   const stock = (id: number) => (menu.find((food) => food.id === id)?.stock || 0) - usage.filter((row) => row.food_id === id).reduce((total, row) => total + row.qty, 0)
   const count = sum(cart)
-  // دقیقه فعلی آشپزخانه (ساعت شبیه‌سازی‌شده دمو)
-  const now = completedMinutes + (cooking?.minutes || 0)
+  // دقیقه فعلی آشپزخانه
+  const now = kitchenClock(demo, completedMinutes, cooking)
   // توان آشپزخانه سمت سرور بررسی می‌شود، چون دانشجو سفارش دیگران را نمی‌بیند
   const slotProblem = (due: number) => {
-    if (due <= now || (!demo && slotPassed(due))) return 'گذشته'
+    if (due <= now || (!demo && minutesSince13() >= due)) return 'گذشته'
     if (used(due) + count > capacity || used(due) >= capacity) return 'ظرفیت کافی نیست'
     return ''
   }
@@ -223,7 +223,7 @@ function Dashboard({ userId }: { userId: string }) {
       <header className="border-b border-[#e1e8e3] bg-white">
         <div className="mx-auto flex min-h-16 max-w-[1540px] flex-wrap items-center justify-between gap-2 px-4 py-2 sm:px-8">
           <div className="flex items-center gap-2 text-sm text-[#50655d]"><LayoutGrid size={17} aria-hidden="true" /><span className="hidden sm:inline">فضای کاری /</span><strong className="text-[#132721]">{tabs.find((tab) => tab.key === view)?.label}</strong></div>
-          <div className="flex items-center gap-3"><span className="hidden items-center gap-2 text-sm text-[#50655d] md:flex"><CalendarDays size={17} />{date || 'منوی روز'}</span><span className="rounded-full bg-[#eef5ef] px-3 py-1.5 text-xs font-extrabold text-[#305b48]">حالت آزمایشی</span></div>
+          <div className="flex items-center gap-3"><span className="hidden items-center gap-2 text-sm text-[#50655d] md:flex"><CalendarDays size={17} />{date || 'منوی روز'}</span><span className="rounded-full bg-[#eef5ef] px-3 py-1.5 text-xs font-extrabold text-[#305b48]">{demo ? 'دمو · ساعت شبیه‌سازی‌شده' : 'ساعت واقعی'}</span></div>
         </div>
       </header>
       <main className="mx-auto max-w-[1540px] space-y-6 px-4 py-6 sm:px-8 sm:py-8">
